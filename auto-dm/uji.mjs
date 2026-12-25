@@ -14,10 +14,10 @@ function D1() {
 }
 const T0 = Date.parse("2026-12-26T00:00:00Z"), MNT = 60e3;
 const iso = (t) => new Date(t).toISOString().replace(".000Z", "+0000");
-let media, komentar, dm, balas, tolak, calls, refresh;
+let media, komentar, dm, balas, tolak, calls, akunIg;
 function reset() {
   media = [{ id: "m1", permalink: "https://www.instagram.com/reel/LMP/", comments_count: 0 }, { id: "m2", permalink: "https://www.instagram.com/reel/AIM/", comments_count: 0 }, { id: "m3", permalink: "https://www.instagram.com/reel/GNA/", comments_count: 0 }];
-  komentar = { m1: [], m2: [], m3: [] }; dm = []; balas = []; tolak = null; calls = 0; refresh = 0;
+  komentar = { m1: [], m2: [], m3: [] }; dm = []; balas = []; tolak = null; calls = 0; akunIg = [{ id: "99", username: "ruangafiliator" }];
 }
 let no = 0;
 const komen = (m, username, text, t) => { const id = "k" + ++no; komentar[m].unshift({ id, username, text, timestamp: iso(t) }); media.find((x) => x.id === m).comments_count++; return id; };
@@ -25,10 +25,10 @@ globalThis.fetch = async (u, o = {}) => {
   calls++;
   const J = (j, s = 200) => new Response(JSON.stringify(j), { status: s });
   const p = new URL(u);
-  if (p.pathname === "/refresh_access_token") { refresh++; return J({ access_token: "baru" }); }
+  assert.equal(p.host, "graph.facebook.com"); assert.match(o.headers.Authorization, /^Bearer ./); assert(!p.search.includes("token"));
   const jalur = p.pathname.replace("/v27.0/", "");
-  if (jalur === "me") return J({ user_id: "99", username: "ruangafiliator" });
-  if (jalur === "me/media") return J({ data: media });
+  if (jalur === "me/assigned_instagram_accounts") return J({ data: akunIg });
+  if (jalur === "99/media") return J({ data: media });
   if (jalur.endsWith("/comments")) return J({ data: komentar[jalur.split("/")[0]].slice(0, 50) });
   const b = JSON.parse(o.body);
   if (jalur === "99/messages") {
@@ -48,7 +48,7 @@ const H = { Authorization: "Basic " + btoa("sinta:rahasia"), Origin: "https://w"
 const env = async (mode = "aktif") => {
   const e = { DB: D1(), ADMIN_PASSWORD: "rahasia" };
   await app.fetch(new Request("https://w/mode", { method: "POST", headers: H, body: new URLSearchParams({ mode }) }), e);
-  e.DB.raw.exec("DELETE FROM produk"); await simpanToken(e, "tok", T0); for (const p of PRODUK) await simpanProduk(e, p);
+  e.DB.raw.exec("DELETE FROM produk"); await simpanToken(e, "tok"); for (const p of PRODUK) await simpanProduk(e, p);
   return e;
 };
 const uji = async (nama, f) => { reset(); await f(); console.log("LULUS ", nama); };
@@ -92,10 +92,10 @@ await uji("batas kecepatan & galat sementara: dicoba lagi", async () => {
   tolak = () => ({ code: 2, message: "x", http: 500 }); await jalankan(e, T0 + 2 * MNT);
   tolak = null; await jalankan(e, T0 + 3 * MNT); assert.equal(dm.length, 1); assert.equal(balas.length, 1);
 });
-await uji("token mati dilaporkan; token diperpanjang tiap 7 hari", async () => {
+await uji("token mati dilaporkan, komentar tetap terkirim setelah token baru", async () => {
   const e = await env(); await jalankan(e, T0); komen("m1", "a", "lampu", T0 + 1); tolak = () => ({ code: 190, message: "exp" });
   assert.match((await jalankan(e, T0 + MNT)).galat, /Token/); tolak = null;
-  await jalankan(e, T0 + 8 * 86400e3); await jalankan(e, T0 + 8 * 86400e3 + MNT); assert.equal(refresh, 1);
+  await simpanToken(e, "tok2"); await jalankan(e, T0 + 2 * MNT); assert.equal(dm.length, 1);
 });
 await uji("link diisi belakangan: komentar sebelumnya tetap dibalas", async () => {
   const e = await env(); await jalankan(e, T0); komen("m1", "a", "helm", T0 + 1); await jalankan(e, T0 + MNT); assert.equal(dm.length, 0);
@@ -105,9 +105,13 @@ await uji("validasi produk & token", async () => {
   const e = await env(); const g = (p, r) => assert.rejects(simpanProduk(e, { kata: "X", nama: "X", ...p }), r);
   await g({ kata: "lampu" }, /sudah dipakai/); await g({ link: "javascript:alert(1)" }, /https/); await g({ pesan: "halo" }, /\{link\}/); await g({ link_reel: "https://a.b" }, /Reel/);
   await assert.rejects(simpanToken(e, " "), /kosong/);
+  akunIg = []; await assert.rejects(simpanToken(e, "t"), /belum diberi akses/);
+  akunIg = [{ id: "1", username: "ibukwhocodes" }, { id: "99", username: "ruangafiliator" }];
+  await assert.rejects(simpanToken(e, "t"), /beberapa akun: @ibukwhocodes, @ruangafiliator/); await assert.rejects(simpanToken(e, "t", "lain"), /tidak punya akses/);
+  assert.equal(await simpanToken(e, "t", "@RuangAfiliator"), "ruangafiliator");
 });
 await uji("halaman web: terkunci, tolak situs lain, tidak bocorkan token, aman dari skrip", async () => {
-  const e = await env(); await simpanToken(e, "TOKENRAHASIA", T0); await jalankan(e, T0); komen("m1", "<script>x", "lampu", T0 + 1); await jalankan(e, T0 + MNT);
+  const e = await env(); await simpanToken(e, "TOKENRAHASIA"); await jalankan(e, T0); komen("m1", "<script>x", "lampu", T0 + 1); await jalankan(e, T0 + MNT);
   assert.equal((await app.fetch(new Request("https://w/"), e)).status, 401);
   assert.equal((await app.fetch(new Request("https://w/", { headers: H }), { ...e, ADMIN_PASSWORD: "" })).status, 503);
   const h = await (await app.fetch(new Request("https://w/", { headers: H }), e)).text();

@@ -4,7 +4,7 @@
 // Semua pengaturan (produk, token Instagram, nyala/mati) ada di halaman web-nya.
 // Satu-satunya rahasia yang dipasang di Cloudflare: ADMIN_PASSWORD.
 
-const HOST = "https://graph.instagram.com";
+const HOST = "https://graph.facebook.com"; // Instagram API dengan Login Terpadu (Unified Login)
 const HARI = 86400e3;
 const MAKS_KIRIM = 6; // per menit; menjaga batas 50 permintaan per putaran di paket gratis
 const MAKS_MEDIA = 8; // jumlah Reel yang dibaca komentarnya per putaran
@@ -90,29 +90,20 @@ async function siapkanDb(db) {
 }
 const setel = (db, k, v) => db.prepare("INSERT INTO catatan VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(k, String(v));
 
-async function ambilToken(env, c, kini) {
-  // token berlaku 60 hari; diperpanjang tiap 7 hari supaya tidak pernah habis
-  if (kini - Number(c.token_waktu) > 7 * HARI && kini - Number(c.token_coba || 0) > HARI / 2) {
-    await setel(env.DB, "token_coba", kini).run();
-    const r = await fetch(`${HOST}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(c.token)}`);
-    const j = await r.json().catch(() => ({}));
-    if (j.access_token) {
-      c.token = j.access_token;
-      await env.DB.batch([setel(env.DB, "token", c.token), setel(env.DB, "token_waktu", kini)]);
-    }
-  }
-  return c.token;
-}
-
 // ---------- pengaturan dari halaman web ----------
-export async function simpanToken(env, token, kini = Date.now()) {
+export async function simpanToken(env, token, pilih = "") {
   token = String(token || "").trim();
+  pilih = String(pilih || "").trim().replace(/^@/, "").toLowerCase();
   if (!token) throw new Error("Token masih kosong.");
-  let a;
-  try { a = await ig(env, token, "me?fields=user_id,username"); }
+  let daftar;
+  // token milik portofolio bisnis, jadi akunnya dibaca dari daftar akun Instagram yang diberi akses
+  try { daftar = (await ig(env, token, "me/assigned_instagram_accounts?fields=id,username&limit=100")).data || []; }
   catch (e) { throw new Error(`Instagram menolak token ini: ${e.message}`); }
-  await env.DB.batch([setel(env.DB, "token", token), setel(env.DB, "token_waktu", kini), setel(env.DB, "token_coba", 0),
-    setel(env.DB, "akun", JSON.stringify({ id: a.user_id, nama: a.username }))]);
+  if (!daftar.length) throw new Error("Token ini belum diberi akses ke akun Instagram mana pun.");
+  const nama = daftar.map((x) => `@${x.username}`).join(", ");
+  const a = pilih ? daftar.find((x) => String(x.username).toLowerCase() === pilih) : daftar.length === 1 && daftar[0];
+  if (!a) throw new Error(pilih ? `Token ini tidak punya akses ke @${pilih}. Yang ada: ${nama}.` : `Token ini punya akses ke beberapa akun: ${nama}. Isi nama akun yang dipakai.`);
+  await env.DB.batch([setel(env.DB, "token", token), setel(env.DB, "akun", JSON.stringify({ id: a.id, nama: a.username }))]);
   return a.username;
 }
 
@@ -144,13 +135,13 @@ export async function jalankan(env, kini = Date.now()) {
   try {
     if (!c.token) throw new Error("Instagram belum disambungkan");
     if (!c.mulai) { c.mulai = kini; await setel(db, "mulai", kini).run(); } // komentar lama tidak disentuh
-    const token = await ambilToken(env, c, kini);
+    const token = c.token;
     const akun = JSON.parse(c.akun);
     const aturan = siapkanAturan((await db.prepare("SELECT * FROM produk WHERE aktif=1 AND link != ''").all()).results);
 
     // 1. cari komentar baru, hanya di Reel yang jumlah komentarnya berubah (atau 10 menit sekali)
     if (aturan.length) {
-      const { data: media = [] } = await ig(env, token, "me/media?fields=id,permalink,comments_count&limit=25");
+      const { data: media = [] } = await ig(env, token, `${akun.id}/media?fields=id,permalink,comments_count&limit=25`);
       const { results } = await db.prepare("SELECT * FROM media").all();
       const lama = Object.fromEntries(results.map((m) => [m.id, m]));
       const perlu = media.filter((m) => m.comments_count > 0 &&
@@ -246,7 +237,7 @@ async function halaman(env, kabar) {
   const jam = (t) => new Date(Number(t)).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "short", timeStyle: "short" });
   const label = { antre: "Menunggu", kirim: "Sedang dikirim", terkirim: "Terkirim", gagal: "Gagal", lewat: "Lewat 7 hari" };
   const formToken = `<details class="kotak"${akun ? "" : " open"}><summary><b>${akun ? "Ganti token Instagram" : "Langkah pertama: sambungkan Instagram"}</b></summary>
-<form method="post" action="/token"><label>Token Instagram<input name="token" type="password" autocomplete="off" required></label><span class="redup">Disimpan di database milikmu dan tidak pernah ditampilkan lagi.</span><div class="baris"><button>Sambungkan</button></div></form></details>`;
+<form method="post" action="/token"><label>Token Instagram<input name="token" type="password" autocomplete="off" required></label><label>Nama akun Instagram (boleh kosong)<input name="nama" autocomplete="off" autocapitalize="none"></label><span class="redup">Isi hanya kalau token dipakai untuk beberapa akun.</span><br><span class="redup">Token disimpan di database milikmu dan tidak pernah ditampilkan lagi.</span><div class="baris"><button>Sambungkan</button></div></form></details>`;
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auto DM Ruang Afiliator</title><style>${CSS}</style></head><body>
 <h1>Auto DM</h1><div class="redup">${akun ? `Tersambung ke @${aman(akun.nama)}` : "Instagram belum tersambung"}${lap ? `. Terakhir mengecek ${jam(lap.waktu)}` : ""}</div>
 ${kabar ? `<div class="kotak ${kabar.buruk ? "buruk" : "baik"}" role="status">${aman(kabar.teks)}</div>` : ""}
@@ -284,7 +275,7 @@ export default {
       const f = Object.fromEntries(await req.formData());
       await siapkanDb(env.DB);
       const aksi = {
-        "/token": async () => `Tersambung ke @${await simpanToken(env, f.token)}.`,
+        "/token": async () => `Tersambung ke @${await simpanToken(env, f.token, f.nama)}.`,
         "/produk": () => simpanProduk(env, f),
         "/hapus": async () => { await env.DB.prepare("DELETE FROM produk WHERE id=?").bind(Number(f.id)).run(); return "Produk dihapus."; },
         "/mode": async () => { await setel(env.DB, "mode", f.mode === "aktif" ? "aktif" : "uji").run(); return f.mode === "aktif" ? "Pengiriman DM dinyalakan." : "Pengiriman DM dimatikan."; },
