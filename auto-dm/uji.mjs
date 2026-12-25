@@ -119,3 +119,10 @@ await uji("halaman web: terkunci, tolak situs lain, tidak bocorkan token, aman d
   for (const o of ["https://jahat", ""]) assert.equal((await app.fetch(new Request("https://w/hapus", { method: "POST", headers: { ...H, Origin: o }, body: new URLSearchParams({ id: 1 }) }), e)).status, 403);
   const r = await (await app.fetch(new Request("https://w/hapus", { method: "POST", headers: H, body: new URLSearchParams({ id: 1 }) }), e)).text(); assert(r.includes("Produk dihapus"));
 });
+
+await uji("peringatan lama hilang setelah Instagram disambungkan", async () => {
+  const e = { DB: D1(), ADMIN_PASSWORD: "rahasia" }; assert.match((await jalankan(e, T0)).galat, /belum disambungkan/);
+  const r = await (await app.fetch(new Request("https://w/token", { method: "POST", headers: H, body: new URLSearchParams({ token: "t" }) }), e)).text();
+  assert(r.includes("Tersambung ke @ruangafiliator")); assert(!r.includes("Perlu dicek"));
+  assert.equal((await jalankan(e, T0 + MNT)).galat, "");
+});

@@ -103,7 +103,8 @@ export async function simpanToken(env, token, pilih = "") {
   const nama = daftar.map((x) => `@${x.username}`).join(", ");
   const a = pilih ? daftar.find((x) => String(x.username).toLowerCase() === pilih) : daftar.length === 1 && daftar[0];
   if (!a) throw new Error(pilih ? `Token ini tidak punya akses ke @${pilih}. Yang ada: ${nama}.` : `Token ini punya akses ke beberapa akun: ${nama}. Isi nama akun yang dipakai.`);
-  await env.DB.batch([setel(env.DB, "token", token), setel(env.DB, "akun", JSON.stringify({ id: a.id, nama: a.username }))]);
+  await env.DB.batch([setel(env.DB, "token", token), setel(env.DB, "akun", JSON.stringify({ id: a.id, nama: a.username })),
+    env.DB.prepare("DELETE FROM catatan WHERE k = 'laporan'")]); // peringatan dari sebelum tersambung tidak berlaku lagi
   return a.username;
 }
 
