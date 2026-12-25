@@ -230,7 +230,7 @@ const formProduk = (p = {}) => `<form method="post" action="/produk"><input type
 <label>Link Reel (boleh kosong)<input name="link_reel" type="url" value="${aman(p.link_reel)}"></label><span class="redup">Isi hanya kalau kata kunci yang sama dipakai di dua Reel.</span>
 <label>Pesan DM (kosong = otomatis)<textarea name="pesan" rows="4" placeholder="${aman(PESAN_STANDAR)}">${aman(p.pesan)}</textarea></label>
 <div class="cek"><input type="checkbox" name="aktif" id="a${p.id || 0}" ${p.id && !p.aktif && p.link ? "" : "checked"}><label for="a${p.id || 0}" style="margin:0">Aktif</label></div>
-<div class="baris"><button>Simpan</button>${p.id ? `<button class="hapus" formaction="/hapus" formnovalidate>Hapus produk</button>` : ""}</div></form>`;
+<div class="baris"><button>Simpan</button></div>${p.id ? `<details><summary class="redup">Hapus produk ini</summary><button class="hapus" formaction="/hapus" formnovalidate>Ya, hapus ${aman(p.nama)}</button></details>` : ""}</form>`;
 
 async function halaman(env, kabar) {
   const c = await siapkanDb(env.DB);
@@ -245,19 +245,20 @@ async function halaman(env, kabar) {
   const aktif = c.mode === "aktif";
   const jam = (t) => new Date(Number(t)).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "short", timeStyle: "short" });
   const label = { antre: "Menunggu", kirim: "Sedang dikirim", terkirim: "Terkirim", gagal: "Gagal", lewat: "Lewat 7 hari" };
+  const formToken = `<details class="kotak"${akun ? "" : " open"}><summary><b>${akun ? "Ganti token Instagram" : "Langkah pertama: sambungkan Instagram"}</b></summary>
+<form method="post" action="/token"><label>Token Instagram<input name="token" type="password" autocomplete="off" required></label><span class="redup">Disimpan di database milikmu dan tidak pernah ditampilkan lagi.</span><div class="baris"><button>Sambungkan</button></div></form></details>`;
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auto DM Ruang Afiliator</title><style>${CSS}</style></head><body>
 <h1>Auto DM</h1><div class="redup">${akun ? `Tersambung ke @${aman(akun.nama)}` : "Instagram belum tersambung"}${lap ? `. Terakhir mengecek ${jam(lap.waktu)}` : ""}</div>
 ${kabar ? `<div class="kotak ${kabar.buruk ? "buruk" : "baik"}" role="status">${aman(kabar.teks)}</div>` : ""}
 ${akun && lap?.galat ? `<div class="kotak buruk"><b>Perlu dicek:</b> ${aman(lap.galat)}</div>` : ""}
-<div class="kotak ${aktif ? "baik" : "info"}"><b>${aktif ? "Pengiriman DM menyala" : "Mode uji"}</b><br>${aktif ? "Komentar yang cocok dibalas otomatis dalam 1–2 menit." : "Komentar yang cocok hanya dicatat. Belum ada DM yang dikirim."}
-<form method="post" action="/mode" class="baris"><button name="mode" value="${aktif ? "uji" : "aktif"}" class="${aktif ? "lain" : ""}">${aktif ? "Matikan" : "Nyalakan pengiriman"}</button><button formaction="/jalankan" class="lain">Cek komentar sekarang</button></form></div>
+${akun ? `<div class="kotak ${aktif ? "baik" : "info"}"><b>${aktif ? "Pengiriman DM menyala" : "Mode uji"}</b><br>${aktif ? "Komentar yang cocok dibalas otomatis dalam 1–2 menit." : "Komentar yang cocok hanya dicatat. Belum ada DM yang dikirim."}
+<form method="post" action="/mode" class="baris"><button name="mode" value="${aktif ? "uji" : "aktif"}" class="${aktif ? "lain" : ""}">${aktif ? "Matikan" : "Nyalakan pengiriman"}</button><button formaction="/jalankan" class="lain">Cek komentar sekarang</button></form></div>` : formToken}
 <div class="angka"><div><b>${n.terkirim || 0}</b>Terkirim</div><div><b>${(n.antre || 0) + (n.kirim || 0)}</b>Menunggu</div><div><b>${n.gagal || 0}</b>Gagal</div></div>
 <h2>Produk</h2>
 ${produk.map((p) => `<details class="kotak"><summary><b>${aman(p.kata)}<br><span class="redup">${aman(p.nama)}</span></b><span class="tanda ${p.aktif ? "on" : ""}">${p.aktif ? "Aktif" : p.link ? "Mati" : "Link kosong"}</span></summary>${formProduk(p)}</details>`).join("")}
 <details class="kotak"${produk.length ? "" : " open"}><summary><b>Tambah produk</b></summary>${formProduk()}</details>
 <h2>Permintaan terakhir</h2>${log.length ? `<div class="gulir"><table><tr><th>Waktu</th><th>Akun</th><th>Produk</th><th>Status</th></tr>${log.map((r) => `<tr><td>${jam(r.waktu)}</td><td>@${aman(r.nama)}</td><td>${aman(r.produk)}</td><td>${label[r.status]}${r.galat ? `<small>${aman(r.galat)}</small>` : ""}</td></tr>`).join("")}</table></div>` : `<p class="redup">Belum ada komentar yang cocok dengan kata kunci.</p>`}
-<h2>Pengaturan</h2><details class="kotak"${akun ? "" : " open"}><summary><b>${akun ? "Ganti token Instagram" : "Sambungkan Instagram"}</b></summary>
-<form method="post" action="/token"><label>Token Instagram<input name="token" type="password" autocomplete="off" required></label><span class="redup">Disimpan di database milikmu dan tidak pernah ditampilkan lagi.</span><div class="baris"><button>Sambungkan</button></div></form></details>
+${akun ? `<h2>Pengaturan</h2>${formToken}` : ""}
 </body></html>`;
 }
 
