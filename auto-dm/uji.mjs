@@ -126,3 +126,17 @@ await uji("peringatan lama hilang setelah Instagram disambungkan", async () => {
   assert(r.includes("Tersambung ke @ruangafiliator")); assert(!r.includes("Perlu dicek"));
   assert.equal((await jalankan(e, T0 + MNT)).galat, "");
 });
+
+await uji("akun kedua (materi): tanpa contoh produk, teks sendiri, tidak menyentuh akun pertama", async () => {
+  const satu = await env(); await jalankan(satu, T0);
+  akunIg = [{ id: "99", username: "ruangafiliator" }, { id: "77", username: "ibukwhocodes" }];
+  const e = { DB: D1(), ADMIN_PASSWORD: "lain", JUDUL: "Ibuk Who Codes", JENIS: "materi" };
+  const buka = async () => (await app.fetch(new Request("https://w/", { headers: { Authorization: "Basic " + btoa("x:lain") } }), e)).text();
+  let h = await buka(); assert(h.includes("Auto DM Ibuk Who Codes")); assert(!/Shopee|JAS|LAMPU|Harga/.test(h));
+  assert.equal(await simpanToken(e, "t", "ibukwhocodes"), "ibukwhocodes");
+  assert.equal(JSON.parse(e.DB.raw.prepare("SELECT v FROM catatan WHERE k='akun'").get().v).id, "77");
+  await simpanProduk(e, { kata: "PROMPT", nama: "Panduan Prompt", link: "https://appsaniscaya.site/p", aktif: "on" });
+  h = await buka(); assert(h.includes("Panduan Prompt"));
+  assert.equal(satu.DB.raw.prepare("SELECT COUNT(*) n FROM produk").get().n, 5);
+  assert.equal(JSON.parse(satu.DB.raw.prepare("SELECT v FROM catatan WHERE k='akun'").get().v).nama, "ruangafiliator");
+});

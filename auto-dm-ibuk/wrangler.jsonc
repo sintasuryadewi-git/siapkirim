@@ -1,0 +1,11 @@
+{
+  // Auto DM untuk @ibukwhocodes. Kodenya sama dengan ../auto-dm, database dan kata sandinya terpisah.
+  "name": "auto-dm-ibuk",
+  "main": "../auto-dm/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "JUDUL": "Ibuk Who Codes", "JENIS": "materi" },
+  "d1_databases": [{ "binding": "DB" }],
+  "triggers": { "crons": ["* * * * *"] }
+}
