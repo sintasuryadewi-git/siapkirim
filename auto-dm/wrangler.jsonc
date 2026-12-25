@@ -1,0 +1,11 @@
+{
+  "name": "auto-dm",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // database dibuat otomatis oleh Cloudflare saat pertama kali dipasang
+  "d1_databases": [{ "binding": "DB" }],
+  // cek komentar tiap 1 menit
+  "triggers": { "crons": ["* * * * *"] }
+}
